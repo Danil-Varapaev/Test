@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Викторина об учёных</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; }
+    .question { margin-bottom: 20px; padding: 15px; border: 1px solid #ccc; border-radius: 8px; }
+    .options label { display: block; margin: 8px 0; cursor: pointer; }
+    button { margin-top: 20px; padding: 10px 20px; font-size: 16px; }
+    #result { margin-top: 20px; padding: 15px; background: #f0f0f0; border-radius: 8px; display: none; }
+    #submitForm { display: none; margin-top: 20px; padding: 15px; background: #e8f4f8; border-radius: 8px; }
+    input[type="text"] { width: 100%; padding: 8px; margin: 5px 0; box-sizing: border-box; }
+  </style>
+</head>
+<body>
+  <h1>Викторина об учёных</h1>
+  <div id="quiz"></div>
+  <button id="checkBtn" onclick="checkAnswers()">Проверить ответы</button>
+  <div id="result"></div>
+  <div id="submitForm">
+    <p>Укажите данные для участия в розыгрыше призов:</p>
+    <input type="text" id="userName" placeholder="Ваше имя *" required />
+    <input type="text" id="userCity" placeholder="Город" />
+    <input type="text" id="userFaculty" placeholder="Факультет/группа (для студентов Дубны)" />
+    <input type="text" id="userCompany" placeholder="Компания (для не-студентов)" />
+    <button onclick="submitResults()">Отправить результаты</button>
+    <p id="submitStatus"></p>
+  </div>
+
+  <script>
+    let selectedQuestions = [];
+
+    fetch('questions.json')
+      .then(response => response.json())
+      .then(groups => {
+        selectedQuestions = [];
+        for (const group of groups) {
+          if (group.length < 2) {
+            alert('Ошибка: в одной из групп меньше 2 вопросов!');
+            return;
+          }
+          const shuffled = [...group].sort(() => 0.5 - Math.random());
+          selectedQuestions.push(shuffled[0], shuffled[1]);
+        }
+        selectedQuestions.sort(() => 0.5 - Math.random());
+        renderQuiz();
+      })
+      .catch(err => {
+        document.body.innerHTML = '<h2>Ошибка загрузки вопросов</h2><p>Проверьте, что файл questions.json находится в той же папке.</p>';
+        console.error(err);
+      });
+
+    function renderQuiz() {
+      const quizDiv = document.getElementById('quiz');
+      quizDiv.innerHTML = '';
+      selectedQuestions.forEach((q, i) => {
+        const qDiv = document.createElement('div');
+        qDiv.className = 'question';
+        qDiv.innerHTML = `<h3>Вопрос ${i + 1}</h3><p>${q.text}</p>`;
+        const optionsDiv = document.createElement('div');
+        optionsDiv.className = 'options';
+        q.options.forEach((opt, idx) => {
+          const label = document.createElement('label');
+          const input = document.createElement('input');
+          input.type = 'radio';
+          input.name = `q${i}`;
+          input.value = idx;
+          label.appendChild(input);
+          label.appendChild(document.createTextNode(opt));
+          optionsDiv.appendChild(label);
+        });
+        qDiv.appendChild(optionsDiv);
+        quizDiv.appendChild(qDiv);
+      });
+    }
+
+    function checkAnswers() {
+      let correctCount = 0;
+      for (let i = 0; i < selectedQuestions.length; i++) {
+        const selected = document.querySelector(`input[name="q${i}"]:checked`);
+        const userAnswer = selected ? parseInt(selected.value) : -1;
+        if (userAnswer === selectedQuestions[i].correct) {
+          correctCount++;
+        }
+      }
+
+      const total = selectedQuestions.length;
+      const resultDiv = document.getElementById('result');
+      resultDiv.style.display = 'block';
+      resultDiv.innerHTML = `<h2>Ваш результат: ${correctCount} из ${total}</h2>`;
+
+      if (correctCount >= 0) {
+        document.getElementById('submitForm').style.display = 'block';
+      }
+    }
+
+    function submitResults() {
+      const name = document.getElementById('userName').value.trim();
+      const city = document.getElementById('userCity').value.trim();
+      const faculty = document.getElementById('userFaculty').value.trim();
+      const company = document.getElementById('userCompany').value.trim();
+      const correctCount = document.getElementById('result').innerText.match(/(\d+) из/)?.[1] || '0';
+
+      if (!name || (!faculty && !company)) {
+        alert('Пожалуйста, укажите имя и хотя бы одно из полей: факультет/группа ИЛИ компания.');
+        return;
+      }
+
+      const scriptUrl = 'https://script.google.com/macros/s/AKfycbwXpyA7taDLttVVBSANZPq1GYI3nlSnwFurkguwJ6Ja5NIjHwDYj-qcWrWew-K8CXQ2Ig/exec';
+
+      const data = JSON.stringify({
+        name: name,
+        city: city,
+        faculty: faculty,
+        company: company,
+        score: correctCount
+      });
+
+      fetch(scriptUrl, {
+        method: 'POST',
+        mode: 'no-cors',
+        headers: { 'Content-Type': 'text/plain' },
+        body: data
+      })
+      .then(() => {
+        document.getElementById('submitStatus').innerHTML = '<strong>Результаты успешно отправлены! Спасибо за участие!</strong>';
+      })
+      .catch(err => {
+        console.error('Ошибка:', err);
+        document.getElementById('submitStatus').innerHTML = '<span style="color:red;">Не удалось отправить. Откройте консоль (F12) и пришлите ошибку.</span>';
+      });
+    }
+  </script>
+</body>
+</html>
